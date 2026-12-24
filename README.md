@@ -99,7 +99,7 @@ follows `--fail-on`.
 
 - `0` — Scan completed and stayed below the `--fail-on` threshold.
 - `1` — One or more findings met or exceeded the `--fail-on` threshold.
-- `2` — Invalid CLI flags, unreadable config, or missing target directory.
+- `2` — Invalid CLI flags, unknown rule IDs in `--rule` or `--ignore-rule`, unreadable config, or missing target directory.
 
 ## Inline Suppressions
 
