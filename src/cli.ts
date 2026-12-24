@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import { formatCompact, formatGitHub, formatJson, formatPretty, formatRulesList } from "./formatters.js";
+import { formatCompact, formatGitHub, formatJson, formatPretty, formatRulesList, formatSarif } from "./formatters.js";
 import { ALL_RULES } from "./rules/index.js";
 import { scanProject } from "./scanner.js";
 
-type OutputFormat = "pretty" | "json" | "github" | "compact";
+type OutputFormat = "pretty" | "json" | "github" | "compact" | "sarif";
 type FailOnLevel = "error" | "warn" | "info" | "none";
 
 interface ParsedArgs {
@@ -28,7 +28,7 @@ const HELP_TEXT = `Usage: app-router-audit [directory] [options]
 Fast, zero-dependency static auditor for Next.js App Router projects.
 
 Options:
-  -f, --format <type>     Output format: pretty (default), json, github, compact
+  -f, --format <type>     Output format: pretty (default), json, github, compact, sarif
       --fail-on <level>   Exit code 1 threshold: error (default), warn, info, none
   -c, --config <path>     Path to JSON config file
   -o, --output <path>     Write results to a file instead of stdout
@@ -36,7 +36,7 @@ Options:
       --ignore-rule <id>  Skip the specified rule (repeatable or comma-separated)
       --init              Create a starter app-router-audit.config.json and exit
       --list-rules        Print all available rules and exit
-  -q, --quiet             Show only error findings in output
+  -q, --quiet             Show only errors in pretty, github, and compact output
       --no-color          Disable ANSI colors in pretty output
   -v, --version           Print version and exit
   -h, --help              Show this help message
@@ -48,6 +48,7 @@ Examples:
   npx app-router-audit
   npx app-router-audit ./my-app --fail-on warn
   npx app-router-audit --format json --output reports/audit.json
+  npx app-router-audit --format sarif --fail-on none > audit.sarif
   npx app-router-audit --format github --fail-on error
 `;
 
@@ -104,8 +105,8 @@ function parseArgs(argv: string[]): ParsedArgs {
       args.quiet = true;
     } else if (option === "-f" || option === "--format") {
       const value = takeValue();
-      if (value !== "pretty" && value !== "json" && value !== "github" && value !== "compact") {
-        throw new Error(`Invalid format '${value ?? ""}'. Expected pretty, json, github, or compact.`);
+      if (value !== "pretty" && value !== "json" && value !== "github" && value !== "compact" && value !== "sarif") {
+        throw new Error(`Invalid format '${value ?? ""}'. Expected pretty, json, github, compact, or sarif.`);
       }
       args.format = value;
     } else if (option === "--fail-on") {
@@ -254,6 +255,8 @@ export async function runCli(argv: string[]): Promise<number> {
     let output: string;
     if (args.format === "json") {
       output = formatJson(result);
+    } else if (args.format === "sarif") {
+      output = formatSarif(result);
     } else if (args.format === "github") {
       output = formatGitHub(displayResult);
     } else if (args.format === "compact") {
