@@ -294,6 +294,28 @@ describe("scanProject", () => {
     assert.equal(result.passed, true);
   });
 
+  for (const ext of ["ts", "tsx", "js", "jsx", "mts", "cts", "mjs", "cjs"]) {
+    it(`flags .${ext} index barrels with at least three wildcard re-exports`, () => {
+      const wildcards = [
+        "export * from './a';",
+        "export * from './b';",
+        "export * from './c';",
+      ].join("\n");
+      const rootDir = createFixture({
+        [`lib/index.${ext}`]: wildcards,
+        [`small/index.${ext}`]: "export * from './a';\nexport * from './b';",
+        [`named/index.${ext}`]: "export { a } from './a';\nexport { b } from './b';\nexport { c } from './c';",
+        [`lib/exports.${ext}`]: wildcards,
+        [`lib/index.test.${ext}`]: wildcards,
+      });
+
+      const result = scanProject({ rootDir, onlyRules: ["barrel-wildcard-reexport"] });
+      assert.deepEqual(result.findings.map((finding) => finding.file), [`lib/index.${ext}`]);
+      assert.equal(result.findings[0]?.line, 1);
+      assert.match(result.findings[0]?.message ?? "", /contains 3 wildcard re-exports/);
+    });
+  }
+
   it("flags a conflicting parameter once even when several pages use it", () => {
     const rootDir = createFixture({
       "app/users/[id]/page.tsx": "",
