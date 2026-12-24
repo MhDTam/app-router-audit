@@ -254,6 +254,71 @@ describe("scanProject", () => {
     );
   });
 
+  describe("inline suppressions", () => {
+    // This line reports all three rules.
+    const line = "<img src={process.env.NEXT_PUBLIC_API_SECRET} alt='' />";
+    const rules = ["env-missing-from-example", "env-public-secret-name", "route-img-element"];
+
+    function scanPage(...pageLines: string[]): string[] {
+      const root = createFixture({
+        ".env.example": "OTHER=\n",
+        "app/page.tsx": pageLines.join("\n"),
+      });
+      return scanProject({ rootDir: root, onlyRules: rules })
+        .findings.map((f) => `${f.line} ${f.ruleId}`)
+        .sort();
+    }
+
+    it("reports every rule on a line without a suppression", () => {
+      assert.deepEqual(scanPage(line), rules.map((id) => `1 ${id}`));
+    });
+
+    it("ignores one rule in the whole file and still reports the others", () => {
+      const findings = scanPage(
+        "// app-router-audit-ignore-file route-img-element",
+        "export const a = <img src='/a.png' alt='' />;",
+        line,
+      );
+      assert.deepEqual(findings, ["3 env-missing-from-example", "3 env-public-secret-name"]);
+    });
+
+    it("ignores every rule in the file without a rule ID or with *", () => {
+      for (const comment of [
+        "// app-router-audit-ignore-file",
+        "// app-router-audit-ignore-file *",
+        "/* app-router-audit-ignore-file * */",
+      ]) {
+        assert.deepEqual(scanPage(comment, line), [], comment);
+      }
+    });
+
+    it("ignores every rule on the next line only with *", () => {
+      assert.deepEqual(
+        scanPage("// app-router-audit-ignore-next-line *", line, "<img src='/a.png' alt='' />;"),
+        ["3 route-img-element"],
+      );
+    });
+
+    it("ignores comma-separated rules on the next line and still reports the others", () => {
+      const findings = scanPage(
+        "// app-router-audit-ignore-next-line route-img-element, env-public-secret-name",
+        line,
+        "<img src='/a.png' alt='' />;",
+      );
+      assert.deepEqual(findings, ["2 env-missing-from-example", "3 route-img-element"]);
+    });
+
+    it("does not read the * of a block comment line as a wildcard", () => {
+      const findings = scanPage(
+        "/* app-router-audit-ignore-file route-img-element",
+        " * because these images are external",
+        " */",
+        line,
+      );
+      assert.deepEqual(findings, rules.map((id) => `4 ${id}`));
+    });
+  });
+
   it("respects inline suppressions, ancestor boundaries, client packages, and barrel detection", () => {
     const root = createFixture({
       "app/error.tsx": "'use client';\nexport default function ErrorPage() { return <p>Err</p>; }\n",
