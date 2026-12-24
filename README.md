@@ -54,7 +54,7 @@ npx app-router-audit --list-rules
 | `route-and-page-conflict` | `error` | `routing` | A route segment directory contains both `page.*` and `route.*`. |
 | `route-duplicate-dynamic-param` | `error` | `routing` | Routes name the same dynamic segment differently, e.g. `/users/[id]` and `/users/[userId]/edit`. Route groups are ignored; ordinary, catch-all and optional catch-all segments are checked separately. |
 | `client-root-entry` | `warn` | `performance` | `app/**/layout.*` or `app/**/page.*` declares `'use client'`, opting its subtree into client bundling. |
-| `env-missing-from-example` | `warn` | `config` | `process.env.*` variable referenced in code is missing from `.env.example` (runs only when an example env file exists). |
+| `env-missing-from-example` | `warn` | `config` | `process.env.*` variable referenced in code is missing from the first readable configured example env file (such as `.env.sample`). |
 | `route-img-element` | `warn` | `performance` | Raw HTML `<img>` element detected instead of `next/image`. |
 | `client-unnecessary-directive` | `info` | `performance` | `'use client'` file has no detected hooks, browser globals, event handlers, class components, or known client-only imports. |
 | `route-missing-error-boundary` | `info` | `resilience` | Route segment with `page.*` has no `error.tsx` in itself or any ancestor up to `app/`. |

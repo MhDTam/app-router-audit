@@ -27,6 +27,17 @@ afterEach(() => {
 });
 
 describe("scanProject", () => {
+  it("names the env example it read when reporting a missing variable", () => {
+    const root = createFixture({
+      ".env.sample": "KNOWN_FLAG=\n",
+      "app/page.ts": "export const flags = [process.env.KNOWN_FLAG, process.env.MISSING_FLAG];\n",
+    });
+    const result = scanProject({ rootDir: root, onlyRules: ["env-missing-from-example"] });
+    assert.deepEqual(result.findings.map((finding) => finding.message), [
+      "Environment variable 'MISSING_FLAG' is referenced in code but missing from .env.sample.",
+    ]);
+  });
+
   for (const ext of ["mts", "cts", "mjs", "cjs"]) {
     it(`registers .${ext} pages and route handlers without treating dotted filenames as routes`, () => {
       const page = `app/page.${ext}`;
