@@ -783,4 +783,37 @@ describe("route-missing-default-export", () => {
     const findings = result.findings.filter((f) => f.ruleId === ruleId);
     assert.deepEqual(findings, []);
   });
+
+  it("reports loading, error, and not-found files missing a runtime default export", () => {
+    const root = createFixture({
+      "app/loading.tsx": "export function Loading() { return null; }\n",
+      "app/error.tsx": "'use client';\n// export default function Hidden() {}\nexport function ErrorPage() { return null; }\n",
+      "app/not-found.tsx": "type NotFound = () => null;\nexport type { NotFound as default };\n",
+    });
+
+    const result = scanProject({ rootDir: root, onlyRules: [ruleId] });
+    assert.deepEqual(
+      result.findings.map((f) => f.message).sort(),
+      [
+        "App Router error file 'app/error.tsx' is missing a runtime default export.",
+        "App Router loading file 'app/loading.tsx' is missing a runtime default export.",
+        "App Router not-found file 'app/not-found.tsx' is missing a runtime default export.",
+      ],
+    );
+  });
+
+  it("accepts every default export form in loading, error, and not-found files", () => {
+    const root = createFixture({
+      "app/loading.tsx": "export default function Loading() { return null; }\n",
+      "app/error.tsx": "'use client';\nexport default function () { return null; }\n",
+      "app/not-found.tsx": "const NotFound = () => null;\nexport default NotFound;\n",
+      "app/shop/loading.tsx": "export { default } from '../loading';\n",
+      "app/shop/error.tsx": "'use client';\nclass ShopError {}\nexport { ShopError as default };\n",
+      "app/shop/not-found.tsx": "export { NotFound as default } from '../../components/not-found';\n",
+      "components/loading.tsx": "export function Loading() { return null; }\n",
+    });
+
+    const result = scanProject({ rootDir: root, onlyRules: [ruleId] });
+    assert.deepEqual(result.findings, []);
+  });
 });
