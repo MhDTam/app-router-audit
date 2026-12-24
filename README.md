@@ -68,6 +68,7 @@ npx app-router-audit --list-rules
 | `route-metadata-in-route-handler` | `warn` | `routing` | App Router `route.*` file exports `metadata`, `generateMetadata`, or `viewport`, which have no effect in Route Handlers. |
 | `client-route-segment-config` | `error` | `boundary` | `'use client'` App Router `page.*`, `layout.*`, or `route.*` file exports Next.js route segment config constants (`dynamic`, `revalidate`, `fetchCache`, `runtime`, `preferredRegion`, `maxDuration`, `dynamicParams`). |
 | `route-missing-default-export` | `error` | `routing` | App Router `page.*` or `layout.*` file is missing a runtime default export. |
+| `client-hooks-missing-use-client` | `error` | `boundary` | Server Component file, or a module it imports, imports a client-only hook from `react`, `react-dom`, or `next/navigation` (`useState`, `useEffect`, `useRouter`, etc.) without `'use client'`. Hook files that only `'use client'` modules import are allowed. |
 
 ## CLI Options
 

@@ -4,6 +4,7 @@ import { clientHeavyPackageImportRule } from "./client-heavy-package-import.js";
 import { clientAsyncComponentRule } from "./client-async-component.js";
 import { barrelWildcardReexportRule } from "./barrel-wildcard-reexport.js";
 import { clientDirectiveMisplacedRule } from "./client-directive-misplaced.js";
+import { clientHooksMissingUseClientRule } from "./client-hooks-missing-use-client.js";
 import { clientMetadataExportRule } from "./client-metadata-export.js";
 import { clientRouteSegmentConfigRule } from "./client-route-segment-config.js";
 import { clientRootEntryRule } from "./client-root-entry.js";
@@ -45,4 +46,5 @@ export const ALL_RULES: RuleDefinition[] = [
   routeMetadataInRouteHandlerRule,
   clientRouteSegmentConfigRule,
   routeMissingDefaultExportRule,
+  clientHooksMissingUseClientRule,
 ];
