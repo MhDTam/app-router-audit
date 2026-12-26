@@ -9,7 +9,26 @@
 
 Fast, zero-dependency static auditor for **Next.js App Router** projects.
 
-Scans your source files directly (no `next build` required) to catch client/server boundary leaks, misplaced directives, invalid Server Action exports, risky `NEXT_PUBLIC_` variables, missing route boundaries, and performance pitfalls.
+Scans your source files directly (no `next build` required) to catch client/server boundary leaks, misplaced directives, invalid Server Action exports, risky `NEXT_PUBLIC_` variables, missing route boundaries, and performance pitfalls in milliseconds.
+
+```bash
+npx app-router-audit
+```
+
+```text
+app-router-audit — 42 files, 8 routes (37ms)
+
+src/components/checkout.tsx
+  2:1  error  [client-server-only-import]  'use client' module transitively imports server-only package 'pg'
+              chain: src/components/checkout.tsx -> src/lib/orders.ts -> src/lib/db.ts
+              hint: Move server-only logic to a Server Component, Route Handler, or 'use server' action.
+
+src/lib/env.ts
+  3:24 error  [env-public-secret-name]     Environment variable 'NEXT_PUBLIC_API_SECRET' uses the NEXT_PUBLIC_ prefix.
+              hint: Remove NEXT_PUBLIC_ and read this secret on the server only.
+
+Summary: 2 errors, 0 warnings, 0 info
+```
 
 ## Features
 
@@ -117,9 +136,9 @@ src/lib/env.ts:3:24 error [env-public-secret-name] Environment variable 'NEXT_PU
 | `route-meta-viewport-tag` | `warn` | `config` | Manual viewport `<meta>` tag; use the `viewport` export or `generateViewport`. |
 | `route-img-element` | `warn` | `performance` | Raw HTML `<img>` element detected instead of `next/image`. |
 | `route-font-google-link` | `info` | `performance` | A JSX `<link>` under `app/` or `src/app/` points to `fonts.googleapis.com`. Consider `next/font/google`. |
-| `route-script-tag-in-app` | info | performance | Raw `<script src>` under `app/` or `src/app/`; use `<Script>` from `next/script`. JSON-LD is ignored. |
-| `route-internal-anchor-tag` | info | performance | Internal `<a href="/...">` under `app/` or `src/app/`; use `<Link>` from `next/link`. External, hash, `mailto:`, `target="_blank"`, and `download` links are ignored. |
-| `route-next-head-import` | warn | routing | Runtime import of `next/head` under `app/` or `src/app/`; use `metadata` or `generateMetadata`. Type-only imports are ignored. |
+| `route-script-tag-in-app` | `info` | `performance` | Raw `<script src>` under `app/` or `src/app/`; use `<Script>` from `next/script`. JSON-LD is ignored. |
+| `route-internal-anchor-tag` | `info` | `performance` | Internal `<a href="/...">` under `app/` or `src/app/`; use `<Link>` from `next/link`. External, hash, `mailto:`, `target="_blank"`, and `download` links are ignored. |
+| `route-next-head-import` | `warn` | `routing` | Runtime import of `next/head` under `app/` or `src/app/`; use `metadata` or `generateMetadata`. Type-only imports are ignored. |
 | `client-unnecessary-directive` | `info` | `performance` | `'use client'` file has no detected hooks, browser globals, event handlers, class components, or known client-only imports. |
 | `route-missing-error-boundary` | `info` | `resilience` | Route segment with `page.*` has no `error.tsx` in itself or any ancestor up to `app/`. |
 | `route-missing-loading-boundary` | `info` | `resilience` | `async` default-export `page.*` has no `loading.tsx` in itself or any ancestor up to `app/`. |
@@ -152,7 +171,7 @@ Options:
       --list-rules        Print all available rules and exit
   -q, --quiet             Show only errors in pretty, github, and compact output
       --no-color          Disable ANSI colors in pretty output
-  -v, --version           Print version and exit
+  -v, -V, --version       Print version and exit
   -h, --help              Show this help message
 ```
 
@@ -223,6 +242,79 @@ Omit `envExampleFiles` or set it to `[]` to keep the default list `['.env.exampl
 
 ## GitHub Actions
 
+### Reusable Action (Recommended)
+
+Use the built-in composite action to get inline PR annotations with a single step:
+
+```yaml
+name: App Router Audit
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: MikeiasYuri/app-router-audit@main
+        with:
+          fail-on: error
+          # Optional: pin a specific npm version (e.g. '0.6.0')
+```
+
+To also upload a SARIF 2.1.0 report to **GitHub Code Scanning** (even when findings fail the check):
+
+```yaml
+name: App Router Audit SARIF
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: MikeiasYuri/app-router-audit@main
+        with:
+          fail-on: error
+          upload-sarif: true
+```
+
+<details>
+<summary>All action inputs & outputs</summary>
+
+| Input | Default | Description |
+|-------|---------|-------------|
+| `path` | `.` | Directory to scan |
+| `format` | `github` | Output format (`pretty`, `json`, `github`, `compact`, `sarif`) |
+| `fail-on` | `error` | Exit code 1 threshold (`error`, `warn`, `info`, `none`) |
+| `config` | `""` | Path to custom JSON config file |
+| `rule` | `""` | Comma-separated rule IDs to run exclusively |
+| `ignore-rule` | `""` | Comma-separated rule IDs to skip |
+| `quiet` | `false` | Show only errors in `pretty`, `github`, and `compact` output |
+| `upload-sarif` | `false` | Generate and upload a SARIF report to GitHub Code Scanning |
+| `sarif-file` | `app-router-audit.sarif` | SARIF file path when `upload-sarif` is `true` |
+| `version` | `latest` | npm version or dist-tag of `app-router-audit` to run |
+| `node-version` | `22` | Node.js version configured via `actions/setup-node` |
+
+Outputs: `exit-code` and `sarif-file`.
+
+</details>
+
+### Manual `npx` Setup
+
+If you prefer calling the CLI directly without the composite action:
+
 ```yaml
 name: App Router Audit
 
@@ -242,7 +334,7 @@ jobs:
       - run: npx app-router-audit --format github --fail-on error
 ```
 
-To upload findings to GitHub code scanning as SARIF instead:
+To upload findings to GitHub code scanning as SARIF manually:
 
 ```yaml
 name: App Router Audit SARIF
