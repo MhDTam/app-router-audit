@@ -12,6 +12,7 @@ const BIN_PATH = path.resolve(
 );
 
 const tempDirs: string[] = [];
+const ROOT_LAYOUT = "export default function Layout({ children }) { return <html><body>{children}</body></html>; }";
 
 function createTempProject(files: Record<string, string>): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "app-router-audit-cli-"));
@@ -45,9 +46,11 @@ describe("CLI", () => {
     assert.match(help.stdout, /--format[^\n]*\bcompact\b/);
     assert.match(help.stdout, /--option=value/);
 
-    const version = runBin(["--version"]);
-    assert.equal(version.status, 0);
-    assert.match(version.stdout.trim(), /^\d+\.\d+\.\d+$/);
+    for (const flag of ["--version", "-v", "-V"]) {
+      const version = runBin([flag]);
+      assert.equal(version.status, 0);
+      assert.match(version.stdout.trim(), /^\d+\.\d+\.\d+$/);
+    }
 
     const rules = runBin(["--list-rules"]);
     assert.equal(rules.status, 0);
@@ -56,6 +59,7 @@ describe("CLI", () => {
 
   it("outputs valid JSON and GitHub annotations and respects --fail-on", () => {
     const dir = createTempProject({
+      "app/layout.tsx": ROOT_LAYOUT,
       "app/page.tsx": "export default function Page() { return <img src='/x.png' alt='x' />; }\n",
     });
 
@@ -92,6 +96,9 @@ describe("CLI", () => {
     const sarif = JSON.parse(report.stdout);
     assert.equal(sarif.version, "2.1.0");
     assert.equal(sarif.runs[0].tool.driver.name, "app-router-audit");
+    const pkg = JSON.parse(fs.readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+    assert.equal(sarif.runs[0].tool.driver.version, pkg.version);
+    assert.equal(sarif.runs[0].tool.driver.informationUri, "https://github.com/MikeiasYuri/app-router-audit");
     const rule = sarif.runs[0].tool.driver.rules.find((item: { id: string }) => item.id === "route-img-element");
     assert.equal(rule.defaultConfiguration.level, "warning");
     assert.ok(rule.shortDescription.text);
@@ -210,6 +217,7 @@ describe("CLI", () => {
 
   it("disables colors in pretty output when NO_COLOR is set", () => {
     const dir = createTempProject({
+      "app/layout.tsx": ROOT_LAYOUT,
       "app/page.tsx": "export default function Page() { return <img src='/x.png' alt='x' />; }\n",
     });
     // Piped output never has colors, so make the child process believe it writes to a terminal.
@@ -237,6 +245,7 @@ describe("CLI", () => {
 
   it("writes one compact line per finding with no summary", () => {
     const dir = createTempProject({
+      "app/layout.tsx": ROOT_LAYOUT,
       "app/page.tsx": "export default function Page() { return <img src='/x.png' alt='x' />; }\n",
     });
     const json = runBin([dir, "--format", "json"]);
@@ -265,6 +274,7 @@ describe("CLI", () => {
 
   it("filters compact output with --quiet without changing the failure threshold", () => {
     const dir = createTempProject({
+      "app/layout.tsx": ROOT_LAYOUT,
       "app/page.tsx": "export default function Page() { return <img src='/x.png' alt='x' />; }\n",
       "app/bad.tsx": "'use client';\nexport const metadata = { title: 'Oops' };\n",
     });
@@ -313,6 +323,7 @@ describe("CLI", () => {
 
   it("supports --quiet / -q to show only errors while preserving summary and --fail-on exit codes", () => {
     const dir = createTempProject({
+      "app/layout.tsx": ROOT_LAYOUT,
       "app/page.tsx": "export default function Page() { return <img src='/x.png' alt='x' />; }\n",
       "app/bad.tsx": "'use client';\nexport const metadata = { title: 'Oops' };\nexport function Bad() { return null; }\n",
     });
@@ -331,6 +342,7 @@ describe("CLI", () => {
     assert.doesNotMatch(ghQuiet.stdout, /^::notice /m);
 
     const warnOnly = createTempProject({
+      "app/layout.tsx": ROOT_LAYOUT,
       "app/page.tsx": "export default function Page() { return <img src='/x.png' alt='x' />; }\n",
     });
     const warnQuietFail = runBin([warnOnly, "--quiet", "--fail-on", "warn", "--format", "github"]);

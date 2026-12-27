@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { stripVTControlCharacters } from "node:util";
-import { formatCompact, formatGitHub, formatJson, formatPretty, formatRulesList } from "../src/formatters.js";
+import { formatCompact, formatGitHub, formatJson, formatPretty, formatRulesList, formatSarif } from "../src/formatters.js";
+import { ALL_RULES } from "../src/rules/index.js";
 import type { Finding, RuleDefinition, ScanResult } from "../src/types.js";
 
 const page = "app/page.tsx";
@@ -43,12 +44,63 @@ describe("formatPretty", () => {
     assert.equal(stripVTControlCharacters(colored), plain);
     assert.equal(stripVTControlCharacters(plain), plain);
   });
+
+  it("handles a finding with an empty hint and no chain", () => {
+    const bare: Finding = { ...error, hint: "" };
+    const plain = formatPretty(result(bare), false);
+    assert.match(plain, /2:3\s+ERROR First finding \[first-rule\]/);
+    assert.match(plain, /\n {10}↳ \n/);
+    assert.doesNotMatch(plain, /\bundefined\b/);
+    assert.match(plain, /Summary: 1 error\(s\), 0 warning\(s\), 0 info\(s\)\./);
+  });
+
+  it("formats a finding carrying a transitive chain without altering output", () => {
+    const withChain: Finding = {
+      ...error,
+      chain: ["app/page.tsx", "components/ClientShell.tsx", "lib/db.ts"],
+    };
+    const plain = formatPretty(result(withChain), false);
+    const withoutChain = formatPretty(result(error), false);
+    assert.equal(plain, withoutChain);
+    assert.equal(stripVTControlCharacters(formatPretty(result(withChain), true)), plain);
+  });
+
+  it("reports when no App Router directory was detected", () => {
+    const scan = result();
+    scan.summary.appDir = null;
+    assert.match(formatPretty(scan, false), /\(no App Router directory detected\)/);
+  });
 });
 
 describe("formatJson", () => {
   it("round-trips the complete scan result", () => {
     const scan = result({ ...error, chain: [layout, page] }, warning);
     assert.deepEqual(JSON.parse(formatJson(scan)), scan);
+  });
+});
+
+describe("formatSarif", () => {
+  it("includes every registered rule even when there are no findings", () => {
+    const [run] = JSON.parse(formatSarif(result())).runs;
+    assert.equal(run.tool.driver.informationUri, "https://github.com/MikeiasYuri/app-router-audit");
+    assert.deepEqual(run.results, []);
+    assert.deepEqual(
+      run.tool.driver.rules.map((rule: { id: string }) => rule.id).sort(),
+      ALL_RULES.map((rule) => rule.id).sort(),
+    );
+  });
+
+  it("maps finding severities to SARIF levels", () => {
+    for (const [finding, level] of [[error, "error"], [warning, "warning"], [info, "note"]] as const) {
+      const [run] = JSON.parse(formatSarif(result(finding))).runs;
+      assert.equal(run.results[0].level, level);
+    }
+  });
+
+  it("encodes special characters in artifact URIs while preserving path separators", () => {
+    const [run] = JSON.parse(formatSarif(result({ ...error, file: "app/café #1/page.tsx" }))).runs;
+    const [location] = run.results[0].locations;
+    assert.equal(location.physicalLocation.artifactLocation.uri, "app/caf%C3%A9%20%231/page.tsx");
   });
 });
 
@@ -93,5 +145,26 @@ describe("formatRulesList", () => {
     for (const [a, b] of [["info", "error"], ["performance", "config"], ["Short ID", "Long ID"]] as const) {
       assert.equal(first.indexOf(a), second.indexOf(b));
     }
+  });
+
+  it("handles an empty rules list cleanly", () => {
+    assert.equal(formatRulesList([]), "Available rules:\n");
+  });
+
+  it("preserves long descriptions without truncation while keeping column alignment", () => {
+    const longDescription =
+      "Flags client components that transitively import server-only modules across barrel files, dynamic imports, or re-exports without crossing a Server Action boundary.";
+    const rules: RuleDefinition[] = [
+      { id: "short", defaultSeverity: "warn", category: "boundary", description: longDescription, check: () => [] },
+      { id: "much-longer-rule-id", defaultSeverity: "error", category: "security", description: "Brief.", check: () => [] },
+    ];
+    const rows = formatRulesList(rules).split("\n").filter(Boolean);
+    assert.equal(rows.length, 3);
+    const [, first, second] = rows;
+    assert.ok(first && second);
+    assert.ok(first.endsWith(longDescription));
+    assert.equal(first.indexOf("warn"), second.indexOf("error"));
+    assert.equal(first.indexOf("boundary"), second.indexOf("security"));
+    assert.equal(first.indexOf(longDescription), second.indexOf("Brief."));
   });
 });

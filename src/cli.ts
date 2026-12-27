@@ -3,6 +3,7 @@ import path from "node:path";
 import { formatCompact, formatGitHub, formatJson, formatPretty, formatRulesList, formatSarif } from "./formatters.js";
 import { ALL_RULES } from "./rules/index.js";
 import { scanProject } from "./scanner.js";
+import { readPackageVersion } from "./version.js";
 
 type OutputFormat = "pretty" | "json" | "github" | "compact" | "sarif";
 type FailOnLevel = "error" | "warn" | "info" | "none";
@@ -38,7 +39,7 @@ Options:
       --list-rules        Print all available rules and exit
   -q, --quiet             Show only errors in pretty, github, and compact output
       --no-color          Disable ANSI colors in pretty output
-  -v, --version           Print version and exit
+  -v, -V, --version       Print version and exit
   -h, --help              Show this help message
 
 Value-taking options also accept the --option=value form (e.g. --format=json).
@@ -51,16 +52,6 @@ Examples:
   npx app-router-audit --format sarif --fail-on none > audit.sarif
   npx app-router-audit --format github --fail-on error
 `;
-
-function readPackageVersion(): string {
-  try {
-    const pkgUrl = new URL("../package.json", import.meta.url);
-    const pkg = JSON.parse(fs.readFileSync(pkgUrl, "utf8")) as { version?: string };
-    return pkg.version ?? "0.0.0";
-  } catch {
-    return "0.0.0";
-  }
-}
 
 function splitRuleIds(value: string): string[] {
   return value
@@ -93,7 +84,7 @@ function parseArgs(argv: string[]): ParsedArgs {
     const takeValue = () => equals === -1 ? argv[++i] : token.slice(equals + 1);
     if (token === "-h" || token === "--help") {
       args.showHelp = true;
-    } else if (token === "-v" || token === "--version") {
+    } else if (token === "-v" || token === "-V" || token === "--version") {
       args.showVersion = true;
     } else if (token === "--init") {
       args.init = true;
