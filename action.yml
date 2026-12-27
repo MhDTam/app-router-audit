@@ -1,0 +1,147 @@
+name: 'App Router Audit'
+description: 'Fast, zero-dependency static auditor for Next.js App Router projects (client/server boundaries, env safety, route resilience, and SARIF code scanning).'
+author: 'MikeiasYuri'
+branding:
+  icon: 'shield'
+  color: 'blue'
+
+inputs:
+  path:
+    description: 'Directory to scan (defaults to the repository root).'
+    required: false
+    default: '.'
+  format:
+    description: 'Output format: pretty, json, github, compact, or sarif.'
+    required: false
+    default: 'github'
+  fail-on:
+    description: 'Exit code 1 threshold: error, warn, info, or none.'
+    required: false
+    default: 'error'
+  config:
+    description: 'Path to a custom JSON config file.'
+    required: false
+    default: ''
+  rule:
+    description: 'Comma-separated list of rule IDs to run exclusively.'
+    required: false
+    default: ''
+  ignore-rule:
+    description: 'Comma-separated list of rule IDs to skip.'
+    required: false
+    default: ''
+  quiet:
+    description: 'Show only errors in pretty, github, and compact output (true/false).'
+    required: false
+    default: 'false'
+  upload-sarif:
+    description: 'Generate a SARIF 2.1.0 report and upload it to GitHub Code Scanning (requires security-events: write).'
+    required: false
+    default: 'false'
+  sarif-file:
+    description: 'Output path for the SARIF report when upload-sarif is true.'
+    required: false
+    default: 'app-router-audit.sarif'
+  version:
+    description: 'npm version or dist-tag of app-router-audit to execute (e.g. 0.6.0 or latest).'
+    required: false
+    default: 'latest'
+  node-version:
+    description: 'Node.js version to configure via actions/setup-node.'
+    required: false
+    default: '22'
+
+outputs:
+  exit-code:
+    description: 'Exit code returned by app-router-audit (0 = pass, 1 = findings met fail-on, 2 = CLI/config error).'
+    value: ${{ steps.audit.outputs.exit-code }}
+  sarif-file:
+    description: 'Path to the generated SARIF file when upload-sarif is true, otherwise empty.'
+    value: ${{ steps.audit.outputs.sarif-file }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Run app-router-audit
+      id: audit
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_RULE: ${{ inputs.rule }}
+        INPUT_IGNORE_RULE: ${{ inputs.ignore-rule }}
+        INPUT_QUIET: ${{ inputs.quiet }}
+        INPUT_UPLOAD_SARIF: ${{ inputs.upload-sarif }}
+        INPUT_SARIF_FILE: ${{ inputs.sarif-file }}
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+
+        if [[ ! "$INPUT_VERSION" =~ ^[0-9A-Za-z._-]+$ ]]; then
+          echo "::error::Invalid app-router-audit version: $INPUT_VERSION"
+          echo "exit-code=2" >> "$GITHUB_OUTPUT"
+          echo "sarif-file=" >> "$GITHUB_OUTPUT"
+          exit 2
+        fi
+
+        args=("$INPUT_PATH" "--format" "$INPUT_FORMAT" "--fail-on" "$INPUT_FAIL_ON")
+        if [[ -n "$INPUT_CONFIG" ]]; then
+          args+=("--config" "$INPUT_CONFIG")
+        fi
+        if [[ -n "$INPUT_RULE" ]]; then
+          args+=("--rule" "$INPUT_RULE")
+        fi
+        if [[ -n "$INPUT_IGNORE_RULE" ]]; then
+          args+=("--ignore-rule" "$INPUT_IGNORE_RULE")
+        fi
+        if [[ "$INPUT_QUIET" == "true" ]]; then
+          args+=("--quiet")
+        fi
+
+        set +e
+        npx --yes "app-router-audit@${INPUT_VERSION}" "${args[@]}"
+        exit_code=$?
+        set -e
+
+        echo "exit-code=${exit_code}" >> "$GITHUB_OUTPUT"
+
+        if [[ "$INPUT_UPLOAD_SARIF" == "true" && "$exit_code" -ne 2 ]]; then
+          sarif_path="${INPUT_SARIF_FILE:-app-router-audit.sarif}"
+          mkdir -p "$(dirname "$sarif_path")"
+
+          sarif_args=("$INPUT_PATH" "--format" "sarif" "--fail-on" "none")
+          if [[ -n "$INPUT_CONFIG" ]]; then
+            sarif_args+=("--config" "$INPUT_CONFIG")
+          fi
+          if [[ -n "$INPUT_RULE" ]]; then
+            sarif_args+=("--rule" "$INPUT_RULE")
+          fi
+          if [[ -n "$INPUT_IGNORE_RULE" ]]; then
+            sarif_args+=("--ignore-rule" "$INPUT_IGNORE_RULE")
+          fi
+
+          npx --yes "app-router-audit@${INPUT_VERSION}" "${sarif_args[@]}" > "$sarif_path"
+          echo "sarif-file=${sarif_path}" >> "$GITHUB_OUTPUT"
+        else
+          echo "sarif-file=" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Upload SARIF report to GitHub Code Scanning
+      if: ${{ inputs.upload-sarif == 'true' && steps.audit.outputs.sarif-file != '' }}
+      uses: github/codeql-action/upload-sarif@v3
+      with:
+        sarif_file: ${{ steps.audit.outputs.sarif-file }}
+
+    - name: Enforce exit code
+      shell: bash
+      env:
+        AUDIT_EXIT_CODE: ${{ steps.audit.outputs.exit-code }}
+      run: |
+        exit "${AUDIT_EXIT_CODE:-0}"
