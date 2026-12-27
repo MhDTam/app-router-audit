@@ -352,6 +352,7 @@ describe("CLI", () => {
 
   it("writes every format to the --output file and keeps the exit code", () => {
     const dir = createTempProject({
+      "app/layout.tsx": ROOT_LAYOUT,
       "app/page.tsx": "export default function Page() { return <img src='/x.png' alt='é' />; }\n",
     });
     const run = (...args: string[]) =>
@@ -375,6 +376,7 @@ describe("CLI", () => {
 
   it("replaces an earlier report and leaves an empty file when there is nothing to list", () => {
     const dir = createTempProject({
+      "app/layout.tsx": ROOT_LAYOUT,
       "app/page.tsx": "export default function Page() { return <img src='/x.png' alt='x' />; }\n",
       "report.txt": "old report\n",
     });
@@ -386,6 +388,7 @@ describe("CLI", () => {
 
   it("exits with 2 when the --output path is missing or cannot be written", () => {
     const dir = createTempProject({
+      "app/layout.tsx": ROOT_LAYOUT,
       "app/page.tsx": "export default function Page() { return null; }\n",
     });
     for (const args of [["--output"], ["-o"], ["--output="], ["-o="]]) {
